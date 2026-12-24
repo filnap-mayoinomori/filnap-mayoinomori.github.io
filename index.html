@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FILNAP_CAM</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000; color: #f3ead8; font-family: Georgia, "Times New Roman", serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 10px 40px; }
+  header img { width: 100%; display: block; }
+  nav { display: flex; justify-content: center; gap: 34px; padding: 8px 0 12px; }
+  nav button { background: none; border: none; color: #f3ead8; font: inherit; font-size: 17px; letter-spacing: .08em; cursor: pointer; opacity: .55; padding: 4px 2px; }
+  nav button.active { opacity: 1; border-bottom: 1px solid #f3ead8; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: start; }
+  .grid img { width: 100%; display: block; cursor: pointer; }
+  .months { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 6px; }
+  .month { cursor: pointer; }
+  .month img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; }
+  .month .label { padding-top: 6px; font-size: 15px; letter-spacing: .06em; }
+  .month .count { opacity: .55; font-size: 13px; }
+  .back { background: none; border: none; color: #f3ead8; font: inherit; font-size: 16px; cursor: pointer; padding: 2px 0 12px; }
+  .square img { aspect-ratio: 1 / 1; object-fit: cover; }
+  .message { text-align: center; opacity: .6; padding: 40px 10px; line-height: 1.8; font-size: 15px; }
+  #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.96); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #lightbox.open { display: flex; }
+  #lightbox img { max-width: 100%; max-height: 100%; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="header.jpg" alt="FILNAP_CAM"></header>
+  <nav>
+    <button id="tab-gallery" class="active">Gallery</button>
+    <button id="tab-monthly">Monthly</button>
+  </nav>
+  <main id="main"><div class="message">Loading…</div></main>
+</div>
+<div id="lightbox"><img alt=""></div>
+<script>
+  // 写真は photos/2026-12/20261224-01.jpg のように、
+  // 「photos/年-月/日付-番号.拡張子」で置くと自動で並びます。
+  const main = document.getElementById('main');
+  const tabGallery = document.getElementById('tab-gallery');
+  const tabMonthly = document.getElementById('tab-monthly');
+  const lightbox = document.getElementById('lightbox');
+  let photos = []; // { month: '2026-12', name: '20261224-01.jpg', path: 'photos/2026-12/...' }
+
+  function repoInfo() {
+    const host = location.hostname; // 例: filnap-cam.github.io
+    const owner = host.split('.')[0];
+    const first = location.pathname.split('/').filter(Boolean)[0];
+    // ユーザーサイト (owner.github.io) ならリポジトリ名は owner.github.io
+    const repo = (first && !first.includes('.')) ? first : owner + '.github.io';
+    return { owner, repo };
+  }
+
+  async function loadPhotos() {
+    const { owner, repo } = repoInfo();
+    for (const branch of ['main', 'master']) {
+      const res = await fetch('https://api.github.com/repos/' + owner + '/' + repo + '/git/trees/' + branch + '?recursive=1');
+      if (!res.ok) continue;
+      const data = await res.json();
+      photos = (data.tree || [])
+        .map(item => item.path)
+        .filter(path => /^photos\/\d{4}-\d{2}\/[^/]+\.(jpe?g|png|webp|gif)$/i.test(path))
+        .map(path => ({ month: path.split('/')[1], name: path.split('/')[2], path }))
+        .sort((a, b) => (b.month + b.name).localeCompare(a.month + a.name));
+      return true;
+    }
+    return false;
+  }
+
+  function imgTag(photo) {
+    return '<img src="' + encodeURI(photo.path) + '" alt="" loading="lazy" data-path="' + photo.path + '">';
+  }
+
+  function showGallery() {
+    tabGallery.classList.add('active');
+    tabMonthly.classList.remove('active');
+    if (!photos.length) {
+      main.innerHTML = '<div class="message">まだ写真がありません。<br>photos フォルダの月フォルダに写真を入れてね。</div>';
+      return;
+    }
+    main.innerHTML = '<div class="grid">' + photos.map(imgTag).join('') + '</div>';
+    bindLightbox();
+  }
+
+  function showMonthly() {
+    tabMonthly.classList.add('active');
+    tabGallery.classList.remove('active');
+    const months = [...new Set(photos.map(p => p.month))];
+    if (!months.length) {
+      main.innerHTML = '<div class="message">まだ写真がありません。</div>';
+      return;
+    }
+    main.innerHTML = '<div class="months">' + months.map(month => {
+      const list = photos.filter(p => p.month === month);
+      return '<div class="month" data-month="' + month + '">' +
+        '<img src="' + encodeURI(list[0].path) + '" alt="">' +
+        '<div class="label">' + month.replace('-', '.') + '</div>' +
+        '<div class="count">' + list.length + ' photos</div></div>';
+    }).join('') + '</div>';
+    main.querySelectorAll('.month').forEach(el => {
+      el.addEventListener('click', () => showMonth(el.dataset.month));
+    });
+  }
+
+  function showMonth(month) {
+    const list = photos.filter(p => p.month === month);
+    main.innerHTML = '<button class="back">‹ Monthly</button>' +
+      '<div class="grid square">' + list.map(imgTag).join('') + '</div>';
+    main.querySelector('.back').addEventListener('click', showMonthly);
+    bindLightbox();
+  }
+
+  function bindLightbox() {
+    main.querySelectorAll('img[data-path]').forEach(img => {
+      img.addEventListener('click', () => {
+        lightbox.querySelector('img').src = encodeURI(img.dataset.path);
+        lightbox.classList.add('open');
+      });
+    });
+  }
+  lightbox.addEventListener('click', () => lightbox.classList.remove('open'));
+  tabGallery.addEventListener('click', showGallery);
+  tabMonthly.addEventListener('click', showMonthly);
+
+  loadPhotos().then(ok => {
+    if (ok) showGallery();
+    else main.innerHTML = '<div class="message">写真を読み込めませんでした。<br>少し待ってから再読み込みしてね。</div>';
+  });
+</script>
+</body>
+</html>
