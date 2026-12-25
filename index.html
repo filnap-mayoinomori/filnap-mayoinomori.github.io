@@ -29,7 +29,6 @@
   #lightbox .prev { left: 0; }
   #lightbox .next { right: 0; }
   #lightbox .close { position: absolute; top: 8px; right: 8px; background: none; border: none; color: #f3ead8; font-size: 28px; cursor: pointer; opacity: .8; padding: 10px 14px; z-index: 2; }
-  #lightbox .counter { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; font-size: 14px; letter-spacing: .12em; opacity: .65; }
 </style>
 </head>
 <body>
@@ -46,7 +45,6 @@
   <button class="nav-btn prev" aria-label="Previous">‹</button>
   <img alt="">
   <button class="nav-btn next" aria-label="Next">›</button>
-  <div class="counter"></div>
 </div>
 <script>
   // 写真は photos/2026-12/20261224-01.jpg のように、
@@ -132,7 +130,6 @@
     const photo = lightboxList[lightboxIndex];
     if (!photo) return;
     lightbox.querySelector('img').src = encodeURI(photo.path);
-    lightbox.querySelector('.counter').textContent = (lightboxIndex + 1) + ' / ' + lightboxList.length;
     // 次の写真を先に読み込んでおく
     const next = lightboxList[lightboxIndex + 1];
     if (next) { const preload = new Image(); preload.src = encodeURI(next.path); }
